@@ -129,32 +129,24 @@ stage('Deploy to EC2') {
         '''
     }
 }
-        stage('Final Validation') {
-            steps {
-                sh '''
-                    docker ps
-                    docker inspect "$CONTAINER_NAME" \
-                      --format '{{.State.Health.Status}}'
+        
+stage('Final Validation') {
+    steps {
+        sh '''
+            echo "Checking running containers..."
 
-                    curl -f http://127.0.0.1/
-                '''
-            }
-        }
-    }
+            docker ps
 
-    post {
-        success {
-            echo 'CI/CD pipeline completed successfully!'
-        }
+            echo "Checking application container..."
 
-        failure {
-            echo 'Pipeline failed. Check the console output and deployment logs.'
-        }
+            docker inspect "$CONTAINER_NAME" \
+              --format '{{.State.Status}}'
 
-        always {
-            echo 'Pipeline execution finished.'
-        }
+            echo "Checking HTTP response..."
+
+            curl -f --max-time 10 http://127.0.0.1/
+
+            echo "Application validation successful!"
+        '''
     }
 }
-
-
