@@ -137,7 +137,7 @@ stage('Final Validation') {
 
             docker ps
 
-            echo "Checking application container..."
+             echo "Checking application container..."
 
             docker inspect "$CONTAINER_NAME" \
               --format '{{.State.Status}}'
@@ -150,3 +150,5 @@ stage('Final Validation') {
         '''
     }
 }
+
+
