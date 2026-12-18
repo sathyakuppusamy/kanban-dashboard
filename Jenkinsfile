@@ -19,7 +19,7 @@ pipeline {
         stage('Checkout') {
             steps {
                 git branch: 'main',
-                    url: 'https://github.com/Vennilavanguvi/kanban-dashboard.git'
+                    url:'https://github.com/sathyakuppusamy/kanban-dashboard.git'
             }
         }
 
@@ -155,4 +155,5 @@ pipeline {
         }
     }
 }
+
 
