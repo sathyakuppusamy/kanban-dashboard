@@ -60,74 +60,75 @@ pipeline {
             }
         }
 
-        stage('Deploy to EC2') {
-            steps {
-                sh '''
-                    set -eu
+stage('Deploy to EC2') {
+    steps {
+        sh '''#!/bin/bash
+            set -Eeuo pipefail
 
-                    OLD="${CONTAINER_NAME}-previous-${BUILD_NUMBER}"
+            OLD="${CONTAINER_NAME}-previous-${BUILD_NUMBER}"
 
-                    # Preserve the existing container
-                    if docker container inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
-                        docker rename "$CONTAINER_NAME" "$OLD"
-                        docker stop "$OLD"
-                    fi
+            rollback() {
+                echo "Deployment failed. Starting rollback."
 
-                    # Restore the old container if deployment fails
-                    rollback() {
-                        echo "Deployment failed. Starting rollback."
+                trap - ERR
 
-                        docker rm -f "$CONTAINER_NAME" 2>/dev/null || true
+                docker rm -f "$CONTAINER_NAME" 2>/dev/null || true
 
-                        if docker container inspect "$OLD" >/dev/null 2>&1; then
-                            docker start "$OLD"
-                            docker rename "$OLD" "$CONTAINER_NAME"
-                        fi
-                    }
-
-                    trap rollback ERR
-
-                    # Start new version with resource limits
-                    docker run -d \
-                      --name "$CONTAINER_NAME" \
-                      --restart unless-stopped \
-                      --memory=512m \
-                      --cpus=1.0 \
-                      -p 80:8080 \
-                      "$FULL_IMAGE"
-
-                    # Wait for Docker health check
-                    for i in $(seq 1 30); do
-                        STATUS=$(docker inspect \
-                          --format '{{.State.Health.Status}}' \
-                          "$CONTAINER_NAME" 2>/dev/null || echo starting)
-
-                        if [ "$STATUS" = "healthy" ]; then
-                            break
-                        fi
-
-                        if [ "$STATUS" = "unhealthy" ]; then
-                            echo "Container health check failed"
-                            false
-                        fi
-
-                        sleep 2
-                    done
-
-                    test "$STATUS" = "healthy"
-
-                    # Verify actual HTTP response
-                    curl -f --max-time 5 http://127.0.0.1/
-
-                    # Deployment passed; remove old version
-                    trap - ERR
-                    docker rm -f "$OLD" 2>/dev/null || true
-
-                    echo "Deployment successful!"
-                '''
+                if docker container inspect "$OLD" >/dev/null 2>&1; then
+                    docker start "$OLD" || true
+                    docker rename "$OLD" "$CONTAINER_NAME" || true
+                fi
             }
-        }
 
+            # Activate rollback if any command fails
+            trap rollback ERR
+
+            # Preserve the currently running version
+            if docker container inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
+                docker rename "$CONTAINER_NAME" "$OLD"
+                docker stop "$OLD"
+            fi
+
+            # Start the new application
+            docker run -d \
+              --name "$CONTAINER_NAME" \
+              --restart unless-stopped \
+              --memory=512m \
+              --cpus=1.0 \
+              -p 80:80 \
+              "$FULL_IMAGE"
+
+            # Wait for the application to respond
+            READY=false
+
+            for i in $(seq 1 30); do
+                if curl -fsS --max-time 3 http://127.0.0.1/ >/dev/null; then
+                    READY=true
+                    break
+                fi
+
+                sleep 2
+            done
+
+            # Fail deployment if HTTP validation fails
+            if [ "$READY" != true ]; then
+                echo "Application did not become ready."
+                false
+            fi
+
+            # Final HTTP validation
+            curl -f --max-time 5 http://127.0.0.1/
+
+            # Deployment succeeded; disable rollback
+            trap - ERR
+
+            # Remove previous version
+            docker rm -f "$OLD" 2>/dev/null || true
+
+            echo "Deployment successful!"
+        '''
+    }
+}
         stage('Final Validation') {
             steps {
                 sh '''
