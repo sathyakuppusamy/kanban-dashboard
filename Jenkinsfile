@@ -134,21 +134,22 @@ stage('Final Validation') {
     steps {
         sh '''
             echo "Checking running containers..."
-
             docker ps
 
-             echo "Checking application container..."
-
+            echo "Checking application container..."
             docker inspect "$CONTAINER_NAME" \
               --format '{{.State.Status}}'
 
             echo "Checking HTTP response..."
-
             curl -f --max-time 10 http://127.0.0.1/
 
             echo "Application validation successful!"
         '''
     }
+}
+
+    }
+
 }
 
 
